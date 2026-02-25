@@ -1,0 +1,118 @@
+# WWI_DW – ETL and Star Schema Implementation
+
+## Overview
+
+This repository contains a SQL Server implementation of a Data Warehouse built on top of the WorldWideImporters database.
+
+The solution creates a separate warehouse database (`WWI_DW`), implements a star schema, performs an initial historical load, and includes a restart-safe incremental ETL process.
+
+Compatible with Microsoft SQL Server 2019 / 2022 / 2025.
+
+---
+
+## Star Schema Design
+
+The warehouse follows a classic star schema model.
+
+                 DimCustomer
+                      |
+                      |
+DimDate ---- FactSales ---- DimProduct
+                      |
+                      |
+               DimSalesPerson
+
+
+Fact table:
+- FactSales
+
+Dimension tables:
+- DimCustomer
+- DimSalesPerson
+- DimProduct (surrogate key)
+- DimDate
+
+FactSales grain: one row per OrderLine.
+
+---
+
+## Data Model Details
+
+### FactSales
+Columns:
+- CustomerID
+- SalespersonPersonID
+- ProductID (surrogate key)
+- OrderDateID
+- Quantity
+- UnitPrice
+- Sales (Quantity × UnitPrice)
+
+### DimProduct
+- ProductID (INT IDENTITY, surrogate primary key)
+- SKUNumber (original StockItemID from source)
+- ProductName
+
+A surrogate key is used to prevent key collisions and to allow future integration of additional data sources.
+
+### DimDate
+Includes:
+- DateID (YYYYMMDD)
+- Date
+- Year
+- Month
+- MonthName
+- Weekday
+- WeekdayName
+- Week
+- Day
+- Quarter
+- QuarterName
+
+Month and weekday names are generated explicitly and do not depend on server language settings.
+
+---
+
+## ETL Process
+
+The implementation consists of three logical steps.
+
+### 1. Warehouse Initialization
+Creates:
+- Database WWI_DW
+- Fact and dimension tables
+- Primary and foreign keys
+- ETL tracking tables
+
+Designed to run once.
+
+### 2. Historical Load
+Loads all historical data from WorldWideImporters into WWI_DW.
+
+Includes safeguards to prevent duplicate inserts if executed more than once.
+
+### 3. Incremental Load
+
+Stored procedure:
+
+`dbo.usp_Load_New_Sales`
+
+The procedure:
+- Inserts only new records
+- Uses a tracking table (high-watermark logic)
+- Is restart-safe
+- Works even if not executed daily
+
+Supporting tables:
+- ETL_Tracking
+- ETL_RunLog
+
+---
+
+## Design Principles
+
+- No modifications are made to the source database.
+- No tables are added to WorldWideImporters.
+- All transformations occur during the ETL process.
+- Referential integrity is enforced.
+- The solution is idempotent and safe to re-run.
